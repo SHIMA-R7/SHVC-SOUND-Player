@@ -80,7 +80,16 @@ def prepare_song(path, volume=1.0, wav_seconds=10, wav_rate=8000, brr_cache=None
         s = SpcFile(path)
         stub = build_final_stub(s, volume_factor=volume, port_handshake=True)
         signal, _ = handshake_values(s)
-        result = (struct.pack('<4sHHB4s3x', b'HSP1', 0xFFC0-len(stub), len(stub),
+        # The restore code runs with echo writes disabled. Put it at the end
+        # of the SPC's echo buffer when that buffer is large enough; once the
+        # code restores FLG and jumps to the saved PC, DSP echo can reuse it.
+        # This avoids replacing live sequence/sample data near $FFC0.
+        echo_start = s.dsp[0x6D] * 0x100
+        echo_size = (s.dsp[0x7D] & 0x0F) * 0x800
+        stub_addr = (echo_start + echo_size - len(stub)
+                     if echo_size >= len(stub) and echo_start >= 0x100 and echo_start + echo_size <= 0xFFC0
+                     else 0xFFC0 - len(stub))
+        result = (struct.pack('<4sHHB4s3x', b'HSP1', stub_addr, len(stub),
                               signal, bytes(s.ram[0xF4:0xF8])) + bytes(s.ram) + stub)
     elif path.suffix.lower()=='.wav':
         result=prepare_wav(path,volume,wav_seconds,wav_rate,brr_cache)

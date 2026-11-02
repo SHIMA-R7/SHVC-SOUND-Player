@@ -313,9 +313,6 @@ def build_final_stub(spc: SpcFile, force_test_tone: bool = False, volume_factor:
         stub += bytes([0x8F, i, 0xF2])
         stub += bytes([0x8F, dsp[i], 0xF3])
 
-    stub += bytes([0x8F, 0x6C, 0xF2])
-    stub += bytes([0x8F, dsp[0x6C], 0xF3])
-
     # コントロールレジスタ・タイマー分周値を復元
     stub += bytes([0x8F, spc.ram[0xF1], 0xF1])
     stub += bytes([0x8F, spc.ram[0xFA], 0xFA])
@@ -355,6 +352,12 @@ def build_final_stub(spc: SpcFile, force_test_tone: bool = False, volume_factor:
         stub += bytes([0x78, signal, 0xF4, 0xD0, 0xFB])            # cmp $F4,#signal / bne 自分
         stub += bytes([0x8F, STUB_MARK_WAITING, 0xF4])             # mov $F4,#$98
         stub += bytes([0x78, final_f4, 0xF4, 0xD0, 0xFB])          # cmp $F4,#final / bne 自分
+
+    # Echo stays disabled while this code is still running. This is essential
+    # when the restore stub itself occupies the echo buffer: enabling echo
+    # before the port handshake could overwrite the instructions being run.
+    stub += bytes([0x8F, 0x6C, 0xF2])
+    stub += bytes([0x8F, dsp[0x6C], 0xF3])
 
     # CPUレジスタ復元+ジャンプ
     # $00/$01 はメインRAM転送であえてスキップしている

@@ -155,9 +155,11 @@ bool uploadBlock(uint16_t addr,const uint8_t *p,size_t n,bool first) {
 }
 bool finishSpc(uint16_t addr,uint8_t signal,const uint8_t *ports) {
   spc::jumpTo(addr);
-  uint8_t marker=spc::readPort(0); if(marker!=0x99 && marker!=0x98) return false;
+  uint8_t marker=spc::readPort(0); Serial.printf("SPC start addr=%04X marker=%02X\n",addr,marker);
+  if(marker!=0x99 && marker!=0x98) return false;
   for(int p=1;p<4;p++) spc::writePort(p,ports[p]);
-  spc::writePort(0,signal); if(!spc::waitForPort(0,0x98,2000)) return false;
+  spc::writePort(0,signal);
+  if(!spc::waitForPort(0,0x98,2000)) { Serial.printf("SPC handshake timeout start=%02X signal=%02X port=%02X\n",marker,signal,spc::readPort(0)); return false; }
   spc::writePort(0,ports[0]); mode=SPC; applyMute();
   Serial.printf("BUS complete bytes=%lu elapsed_ms=%lu\n",(unsigned long)shvcReceived,
     (unsigned long)((micros()-shvcStartedUs)/1000));
@@ -177,7 +179,7 @@ bool validSong(File &f) {
   uint8_t h[16]; if(f.size()<16 || f.read(h,16)!=16) return false;
   if(!memcmp(h,"HSP1",4)) {
     uint16_t addr=get16(h+4),len=get16(h+6);
-    return len>0 && len<=4096 && uint32_t(addr)+len==0xFFC0 && f.size()==16+65536u+len;
+    return len>0 && len<=4096 && addr>=0x100 && uint32_t(addr)+len<=0xFFC0 && f.size()==16+65536u+len;
   }
   if(memcmp(h,"HTM1",4)) return false;
   uint32_t count=get32(h+4),duration=get32(h+8),prev=0;
